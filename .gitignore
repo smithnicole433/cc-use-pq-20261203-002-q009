@@ -1,0 +1,4 @@
+state/
+*.sqlite
+*.sqlite-*
+node_modules/
