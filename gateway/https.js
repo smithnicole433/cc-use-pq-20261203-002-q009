@@ -72,6 +72,21 @@ export function createTransport(api, credentials, log = () => {}) {
         send(response, 200, { data: api.receipt(pin, lookup[1], lookup[2]) });
         return;
       }
+      if (request.method === 'POST' && request.url === '/v1/recovery/requests') {
+        const outcome = api.recoverOpen(pin, await readBody(request));
+        send(response, outcome.state === 'blocked' ? 409 : 201, { data: outcome });
+        return;
+      }
+      if (request.method === 'POST' && request.url === '/v1/recovery/confirmations') {
+        send(response, 200, { data: api.recoverConfirm(pin, await readBody(request)) });
+        return;
+      }
+      const recoveryLookup = request.method === 'GET' &&
+        /^\/v1\/recovery\/cases\/([a-f0-9]{64})$/.exec(request.url);
+      if (recoveryLookup) {
+        send(response, 200, { data: api.recoverRead(pin, recoveryLookup[1]) });
+        return;
+      }
       throw new Refusal('route_not_found', 404, '通信端点不存在');
     } catch (error) {
       request.resume();

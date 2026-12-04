@@ -110,6 +110,11 @@ export function buildTrust(raw) {
       demand(found, 'route_unknown', '传输流未登记', 403);
       return found;
     },
+    messageKey(from, keyId) {
+      const station = stations.get(from);
+      demand(station, 'station_not_allowed', '接收站未登记该来源站', 403);
+      return station.keys.get(keyId) ?? null;
+    },
     fromCertificate(pinned) {
       const station = byPin.get(pinned);
       demand(station, 'station_not_allowed', '接收站未登记该证书', 403);

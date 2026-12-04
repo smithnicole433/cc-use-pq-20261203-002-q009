@@ -3,6 +3,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { LABELS, MAX_PAYLOAD_BYTES, MEDIA_TYPES, packet, ZERO } from '../wire/envelope.js';
 import { canonical, demand, instant, label, member, sha, shape } from '../wire/value.js';
 import { verifyReceipt } from '../ledger/receipt.js';
+import { attachRecovery } from './recovery.js';
 
 const schema = `
 CREATE TABLE IF NOT EXISTS identity (
@@ -25,6 +26,18 @@ CREATE TABLE IF NOT EXISTS outgoing (
   CHECK ((state IS NULL) = (observed_idx IS NULL)),
   CHECK ((state IS NULL) = (observed IS NULL))
 ) STRICT;
+CREATE TABLE IF NOT EXISTS recovery_anchors (
+  case_id TEXT PRIMARY KEY,
+  stream TEXT NOT NULL,
+  watermark INTEGER NOT NULL,
+  head_digest TEXT NOT NULL,
+  anchor_digest TEXT NOT NULL UNIQUE,
+  anchor_json TEXT NOT NULL,
+  anchor_signature TEXT NOT NULL,
+  inventory_digest TEXT NOT NULL,
+  confirmed_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS anchors_by_stream ON recovery_anchors(stream, watermark);
 `;
 
 function normalizeIdentity(settings, privateKey) {
@@ -115,7 +128,11 @@ export function openSender(file, settings, privateKey, receiptSeal, now = () => 
     return row;
   }
 
+  const recovery = attachRecovery(db, identity, receiptSeal);
+
   return {
+    identity: () => ({ ...identity, key: undefined, publicKey: undefined, allowed: [...identity.allowed] }),
+    recovery,
     stage(stream, info, content) {
       const route = scope(stream);
       shape(info, ['id', 'mediaType', 'handling']);
@@ -135,9 +152,20 @@ export function openSender(file, settings, privateKey, receiptSeal, now = () => 
         const last = db.prepare('SELECT seq,digest FROM outgoing WHERE stream=? ORDER BY seq DESC LIMIT 1').get(route);
         const sentAt = now();
         instant(sentAt, '签发时间');
+        let sequence;
+        let prior;
+        if (recovery.hasAnchor(route)) {
+          // 恢复接续：序号高于对端已知最大序号，prior 经本地/对端已知帧解析
+          sequence = recovery.nextSequence(route).sequence;
+          prior = recovery.predecessor(route, sequence);
+        } else {
+          sequence = (last?.seq ?? 0) + 1;
+          prior = last?.digest ?? ZERO;
+        }
+        recovery.guardStaging(route, sequence, prior);
         const claims = {
           version: 1, from: identity.source, to: identity.destination, stream: route,
-          id, seq: (last?.seq ?? 0) + 1, prior: last?.digest ?? ZERO, sentAt,
+          id, seq: sequence, prior, sentAt,
           keyId: identity.keyId, mediaType, handling, payloadDigest
         };
         const signed = Buffer.from(canonical(claims));

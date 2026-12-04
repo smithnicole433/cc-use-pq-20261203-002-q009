@@ -6,6 +6,13 @@ import { createSeal, verifyReceipt } from '../ledger/receipt.js';
 import { buildTrust } from '../trust/registry.js';
 import { demand, parseJson, safeNum, shape, text } from '../wire/value.js';
 import { readReceipt, receive, reviewHeld } from './ingress.js';
+import {
+  confirmRecoveryCase,
+  listRecoveryCases,
+  openRecoveryCase,
+  readRecoveryCase,
+  verifySealed
+} from './recovery.js';
 
 function readLocal(path, max) {
   const info = statSync(path);
@@ -79,6 +86,21 @@ export function openGateway(settings, now = () => new Date().toISOString()) {
     },
     verifySignature(proof) {
       return verifyReceipt(proof, trust.seal);
+    },
+    recoverOpen(pin, body) {
+      return openRecoveryCase(db, trust, seal(), pin, body, now());
+    },
+    recoverRead(pin, caseId) {
+      return readRecoveryCase(db, trust, pin, caseId);
+    },
+    recoverConfirm(pin, body) {
+      return confirmRecoveryCase(db, trust, seal(), pin, body, now());
+    },
+    recoverList(from, streamId, filters = {}) {
+      return listRecoveryCases(db, trust, from, streamId, filters);
+    },
+    verifyRecoverySealed(sealed) {
+      return verifySealed(sealed, trust.seal);
     },
     close() {
       db.close();

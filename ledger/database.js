@@ -50,6 +50,28 @@ CREATE TABLE signed_receipts (
   seal TEXT NOT NULL
 ) STRICT;
 CREATE INDEX receipts_by_packet ON signed_receipts(route, id, idx);
+
+CREATE TABLE recovery_cases (
+  case_id TEXT PRIMARY KEY,
+  route TEXT NOT NULL,
+  source_station TEXT NOT NULL,
+  state TEXT NOT NULL,
+  request_digest TEXT NOT NULL UNIQUE,
+  request_json TEXT NOT NULL,
+  request_signature TEXT NOT NULL,
+  report_statement_json TEXT,
+  report_seal TEXT,
+  report_digest TEXT,
+  report_signature TEXT,
+  anchor_statement_json TEXT,
+  anchor_seal TEXT,
+  anchor_digest TEXT,
+  anchor_signature TEXT,
+  block_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX recovery_cases_by_route ON recovery_cases(route, updated_at);
 `;
 
 export function connect(file, fingerprint) {
@@ -63,6 +85,33 @@ export function connect(file, fingerprint) {
       sqlite.exec(SCHEMA);
       sqlite.prepare('INSERT INTO bindings(id,fingerprint) VALUES(1,?)').run(fingerprint);
       sqlite.exec('PRAGMA user_version=1');
+    } else {
+      const migrated = sqlite.prepare(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='recovery_cases'").get();
+      if (!migrated) {
+        sqlite.exec(`
+CREATE TABLE recovery_cases (
+  case_id TEXT PRIMARY KEY,
+  route TEXT NOT NULL,
+  source_station TEXT NOT NULL,
+  state TEXT NOT NULL,
+  request_digest TEXT NOT NULL UNIQUE,
+  request_json TEXT NOT NULL,
+  request_signature TEXT NOT NULL,
+  report_statement_json TEXT,
+  report_seal TEXT,
+  report_digest TEXT,
+  report_signature TEXT,
+  anchor_statement_json TEXT,
+  anchor_seal TEXT,
+  anchor_digest TEXT,
+  anchor_signature TEXT,
+  block_reason TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+) STRICT;
+CREATE INDEX recovery_cases_by_route ON recovery_cases(route, updated_at);`);
+      }
     }
     const binding = sqlite.prepare('SELECT fingerprint FROM bindings WHERE id=1').get();
     demand(binding?.fingerprint === fingerprint, 'trust_binding_changed',

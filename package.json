@@ -8,6 +8,7 @@
     "start":"node bin/gateway.js",
     "test":"node --test tests/*.test.js",
     "build":"find bin wire trust ledger gateway delivery samples tests -name '*.js' -print0 | xargs -0 -n 1 node --check",
-    "acceptance":"node samples/acceptance.js"
+    "acceptance":"node samples/acceptance.js",
+    "acceptance:recovery":"node samples/recovery-acceptance.js"
   }
 }

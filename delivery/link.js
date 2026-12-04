@@ -70,6 +70,16 @@ export function createLink(raw) {
     },
     receipt(stream, id) {
       return call('GET', `/v1/receipts/${label(stream, '传输流')}/${label(id, '材料编号')}`);
+    },
+    recoveryOpen(body) {
+      return call('POST', '/v1/recovery/requests', body);
+    },
+    recoveryConfirm(body) {
+      return call('POST', '/v1/recovery/confirmations', body);
+    },
+    recoveryCase(caseId) {
+      demand(/^[a-f0-9]{64}$/.test(caseId), 'invalid_case', '恢复事件编号无效');
+      return call('GET', `/v1/recovery/cases/${caseId}`);
     }
   };
 }
